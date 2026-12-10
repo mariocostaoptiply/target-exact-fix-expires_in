@@ -51,7 +51,9 @@ class BuyOrdersSink(ExactSink):
             line_item = {
                 "Item": item.get("product_remoteId"),
                 "QuantityInPurchaseUnits": qty,
-                "ReceiptDate": item.get("receipt_date") or receipt_date
+                "ReceiptDate": (
+                    item.get("receipt_date") if self.config.get("export_line_delivery_date") else None
+                ) or receipt_date
             }
             if item.get("sub_total_price"):
                 line_item["UnitPrice"] = item["sub_total_price"] / qty

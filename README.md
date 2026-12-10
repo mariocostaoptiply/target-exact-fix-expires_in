@@ -105,3 +105,14 @@ meltano elt tap-carbon-intensity target-exact
 
 See the [dev guide](https://sdk.meltano.com/en/latest/dev_guide.html) for more instructions on how to use the Meltano SDK to
 develop your own Singer taps and targets.
+
+### Purchase-order line delivery dates
+
+`export_line_delivery_date` is a boolean, default `false`. When enabled, each
+purchase-order line uses its supplied `receipt_date`, falling back to the header
+receipt date when absent. When disabled or omitted, lines use the header receipt
+date. The header date is unchanged.
+To retain existing per-line date overrides, enable this flag.
+
+Offline regression command:
+`poetry run pytest -q target_exact/tests/test_line_delivery_date.py`.

@@ -35,6 +35,12 @@ class TargetExact(TargetHotglue):
     SINK_TYPES = [BuyOrdersSink, UpdateInventory, ItemsSink, PurchaseInvoicesSink, SuppliersSink, PurchaseEntriesSink, SalesOrdersSink, ShopOrdersSink, WarehouseTransfersSink]
     MAX_PARALLELISM = 10
     name = "target-exact"
+    config_jsonschema = {
+        "type": "object",
+        "properties": {
+            "export_line_delivery_date": {"type": "boolean", "default": False},
+        },
+    }
 
     @classmethod
     def access_token_support(cls, connector=None):
