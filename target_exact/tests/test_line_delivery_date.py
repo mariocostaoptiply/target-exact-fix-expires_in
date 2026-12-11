@@ -89,8 +89,13 @@ def test_missing_header_date_does_not_invent_a_date(make_sink, enabled):
     assert payload["PurchaseOrderLines"][0]["ReceiptDate"] == (LINE_DATE if enabled else None)
 
 
+@pytest.mark.parametrize("transaction_date", [
+    datetime(2026, 12, 7, 10),
+    "2026-12-07T10:00:00Z",
+    "2026-12-07T10:00:00+00:00",
+])
 @pytest.mark.parametrize("enabled", [False, True])
-def test_flagged_date_reaches_exact_without_lookup_requests(make_sink, monkeypatch, enabled):
+def test_flagged_date_reaches_exact_without_lookup_requests(make_sink, monkeypatch, enabled, transaction_date):
     sink = make_sink({"export_line_delivery_date": enabled})
     monkeypatch.delattr(sink, "request_api")
     captured = []
@@ -109,13 +114,25 @@ def test_flagged_date_reaches_exact_without_lookup_requests(make_sink, monkeypat
         return response
 
     monkeypatch.setattr(requests, "request", request)
-    payload = sink.preprocess_record(order({"receipt_date": LINE_DATE}), {})
+    record = order({"receipt_date": LINE_DATE})
+    record["transaction_date"] = transaction_date
+    payload = sink.preprocess_record(record, {})
     assert sink.upsert_record(payload, {}) == (ORDER, True, {})
     assert len(captured) == 1
     sent = captured[0]["json"]
+    assert sent["OrderDate"] == "2026-12-07T10:00:00.000000Z"
     assert sent["ReceiptDate"] == HEADER_DATE
     assert sent["Warehouse"] == ORDER
     assert sent["PurchaseOrderLines"] == [{
         "Item": ITEM, "QuantityInPurchaseUnits": 10, "UnitPrice": 25,
         "ReceiptDate": LINE_DATE if enabled else HEADER_DATE,
     }]
+
+
+def test_invalid_order_date_does_not_send_an_exact_request(make_sink):
+    sink = make_sink()
+    record = order()
+    record["transaction_date"] = "not-a-date"
+    with pytest.raises(ValueError):
+        sink.preprocess_record(record, {})
+    sink.request_api.assert_not_called()
