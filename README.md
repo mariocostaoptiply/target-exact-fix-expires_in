@@ -106,6 +106,11 @@ meltano elt tap-carbon-intensity target-exact
 See the [dev guide](https://sdk.meltano.com/en/latest/dev_guide.html) for more instructions on how to use the Meltano SDK to
 develop your own Singer taps and targets.
 
+### Purchase-order dates
+
+`BuyOrders.transaction_date` accepts an ISO-8601 string or a datetime value.
+The target parses string dates before formatting Exact's `OrderDate`.
+
 ### Purchase-order line delivery dates
 
 `export_line_delivery_date` is a boolean, default `false`. When enabled, each

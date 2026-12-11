@@ -31,8 +31,11 @@ class BuyOrdersSink(ExactSink):
             receipt_date = parse(receipt_date) if isinstance(receipt_date, str) else receipt_date
             receipt_date = receipt_date.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
+        transaction_date = record.get("transaction_date")
+        transaction_date = parse(transaction_date) if isinstance(transaction_date, str) else transaction_date
+
         payload = {
-            "OrderDate": record.get("transaction_date").strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+            "OrderDate": transaction_date.strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
             "Supplier": record.get("supplier_remoteId"),
             "PurchaseOrderLines": [],
             "buy_order_remoteId": record.get("remoteId"),
