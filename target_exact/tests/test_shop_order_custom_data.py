@@ -140,18 +140,27 @@ def test_failed_post_does_not_emit_successful_identity(target_environment):
     http.assert_called_once()
 
 
+@pytest.mark.parametrize("x_hotglue", [
+    {},
+    {"target_state_fields": ["production_order_id", "trace_id"], "target_state_include_hash": True},
+])
 @pytest.mark.parametrize("external_id_field", ["externalId", "externalid"])
 @pytest.mark.parametrize("date_format", [{}, {"format": "date-time"}])
-def test_cli_emits_custom_data_in_singer_state(target_environment, date_format, external_id_field):
+def test_cli_emits_custom_data_in_singer_state(target_environment, date_format, external_id_field, x_hotglue):
     path, http = target_environment
-    record = order(production_order_id=800001, transaction_date="2026-12-18T10:00:00Z")
+    record = order(
+        production_order_id=800001, trace_id="synthetic",
+        transaction_date="2026-12-18T10:00:00Z",
+    )
     record[external_id_field] = record.pop("externalId")
     messages = [
         {"type": "SCHEMA", "stream": "ShopOrders", "key_properties": ["id"],
+         "x-hotglue": x_hotglue,
          "schema": {"type": "object", "properties": {
              "id": {"type": "integer"},
              external_id_field: {"type": "integer"},
              "production_order_id": {"type": "integer"},
+             "trace_id": {"type": "string"},
              "product_remoteId": {"type": "string"},
              "plannedQuantity": {"type": "integer"},
              "warehouse_remoteId": {"type": "string"},
@@ -171,9 +180,10 @@ def test_cli_emits_custom_data_in_singer_state(target_environment, date_format, 
         bookmark for message in states
         for bookmark in message.get("bookmarks", {}).get("ShopOrders", [])
     ]
-    assert bookmarks[-1]["customData"] == {
-        "production_order_id": "800001",
-    }
+    expected_custom_data = {"production_order_id": "800001"}
+    if x_hotglue:
+        expected_custom_data.update(trace_id="synthetic", hash=bookmarks[-1]["hash"])
+    assert bookmarks[-1]["customData"] == expected_custom_data
     assert bookmarks[-1]["id"] == SHOP_ORDER
     assert bookmarks[-1]["externalId"] == 900001
     assert bookmarks[-1]["success"] is True

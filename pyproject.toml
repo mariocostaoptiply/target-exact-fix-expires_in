@@ -10,9 +10,9 @@ keywords = [
 license = "Apache 2.0"
 
 [tool.poetry.dependencies]
-python = "<3.11,>=3.7.1"
-requests = "2.25.1"
-hotglue-singer-sdk = "1.0.47"
+python = ">=3.10,<3.11"
+requests = ">=2.33.0,<3.0.0"
+hotglue-singer-sdk = "1.0.56"
 xmltodict="0.13.0"
 
 [tool.poetry.dev-dependencies]

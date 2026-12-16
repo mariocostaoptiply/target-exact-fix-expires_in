@@ -165,8 +165,12 @@ Realtime callers must supply that same parent field.
 
 There is no realtime-specific flag and no additional Exact GET. Metadata is
 kept record-local, excluded from the Exact request, and only returned on success.
-The existing SDK 1.0.47 already supports explicit `customData` state updates;
-no dependency or Python-version change is required.
+The target requires Python 3.10, SDK 1.0.56 and Requests >=2.33,<3.
+The Hotglue flow must also run Python 3.10. SDK 1.0.56 supports SCHEMA-level
+`x-hotglue.target_state_fields` and `x-hotglue.target_state_include_hash`.
+These enrich successful bookmarks from source fields; explicit target metadata
+wins on overlapping keys. API requests depend on Hotglue forwarding these options
+into the Singer SCHEMA message; live RT snapshot persistence still needs testing.
 
 ShopOrder dates accept strings and SDK-parsed datetimes. String entry dates
 are parsed into UTC; existing datetime entry-date formatting is retained.
