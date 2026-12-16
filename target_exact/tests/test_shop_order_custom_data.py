@@ -78,13 +78,13 @@ def test_sdk_bookmarks_each_line_with_parent_without_leaking_metadata(target_env
     sink = make_sink(path)
     for line_id in (900001, 900002):
         sink.process_record(order(
-            line_id, buyOrderId=parent_id, transaction_date="2026-12-18T12:00:00+02:00",
+            line_id, production_order_id=parent_id, transaction_date="2026-12-18T12:00:00+02:00",
         ), {})
 
     bookmarks = sink.latest_state["bookmarks"]["ShopOrders"]
     assert [(b["externalId"], b["id"], b["success"], b["customData"]) for b in bookmarks] == [
         (line_id, SHOP_ORDER, True, {
-            "buyOrderId": "800001", "buyOrderLineId": str(line_id),
+            "production_order_id": "800001",
         }) for line_id in (900001, 900002)
     ]
     assert [call.kwargs["json"] for call in http.call_args_list] == [{
@@ -98,7 +98,7 @@ def test_legacy_record_does_not_inherit_previous_records_metadata(target_environ
     path, http = target_environment
     sink = make_sink(path)
     context = {"source": "synthetic"}
-    sink.process_record(order(buyOrderId=800001), context)
+    sink.process_record(order(production_order_id=800001), context)
     sink.process_record(order(900002, transaction_date=datetime(2026, 12, 18, 10)), context)
     assert context == {"source": "synthetic"}
     bookmark = sink.latest_state["bookmarks"]["ShopOrders"][-1]
@@ -113,9 +113,9 @@ def test_legacy_record_does_not_inherit_previous_records_metadata(target_environ
 
 
 @pytest.mark.parametrize("fields", [
-    {"buyOrderId": None}, {"buyOrderId": " "}, {"buyOrderId": False},
-    {"buyOrderId": []}, {"buyOrderId": 800001, "id": None},
-    {"buyOrderId": 800001, "id": ""}, {"buyOrderId": 800001, "id": {}},
+    {"production_order_id": None}, {"production_order_id": " "}, {"production_order_id": False},
+    {"production_order_id": []}, {"production_order_id": 800001, "id": None},
+    {"production_order_id": 800001, "id": ""}, {"production_order_id": 800001, "id": {}},
 ])
 def test_incomplete_identity_fails_before_posting(target_environment, fields):
     path, http = target_environment
@@ -131,7 +131,7 @@ def test_failed_post_does_not_emit_successful_identity(target_environment):
     path, http = target_environment
     http.side_effect = requests.exceptions.ConnectionError("Synthetic failure")
     sink = make_sink(path)
-    sink.process_record(order(buyOrderId=800001), {})
+    sink.process_record(order(production_order_id=800001), {})
     bookmark = sink.latest_state["bookmarks"]["ShopOrders"][-1]
     assert bookmark["success"] is False
     assert bookmark["externalId"] == "900001"
@@ -140,15 +140,18 @@ def test_failed_post_does_not_emit_successful_identity(target_environment):
     http.assert_called_once()
 
 
+@pytest.mark.parametrize("external_id_field", ["externalId", "externalid"])
 @pytest.mark.parametrize("date_format", [{}, {"format": "date-time"}])
-def test_cli_emits_custom_data_in_singer_state(target_environment, date_format):
+def test_cli_emits_custom_data_in_singer_state(target_environment, date_format, external_id_field):
     path, http = target_environment
+    record = order(production_order_id=800001, transaction_date="2026-12-18T10:00:00Z")
+    record[external_id_field] = record.pop("externalId")
     messages = [
         {"type": "SCHEMA", "stream": "ShopOrders", "key_properties": ["id"],
          "schema": {"type": "object", "properties": {
              "id": {"type": "integer"},
-             "externalId": {"type": "integer"},
-             "buyOrderId": {"type": "integer"},
+             external_id_field: {"type": "integer"},
+             "production_order_id": {"type": "integer"},
              "product_remoteId": {"type": "string"},
              "plannedQuantity": {"type": "integer"},
              "warehouse_remoteId": {"type": "string"},
@@ -156,7 +159,7 @@ def test_cli_emits_custom_data_in_singer_state(target_environment, date_format):
              "transaction_date": {"type": "string", **date_format},
          }}},
         {"type": "RECORD", "stream": "ShopOrders",
-         "record": order(buyOrderId=800001, transaction_date="2026-12-18T10:00:00Z")},
+         "record": record},
     ]
     result = CliRunner().invoke(
         TargetExact.cli, ["--config", str(path)],
@@ -169,9 +172,10 @@ def test_cli_emits_custom_data_in_singer_state(target_environment, date_format):
         for bookmark in message.get("bookmarks", {}).get("ShopOrders", [])
     ]
     assert bookmarks[-1]["customData"] == {
-        "buyOrderId": "800001", "buyOrderLineId": "900001",
+        "production_order_id": "800001",
     }
     assert bookmarks[-1]["id"] == SHOP_ORDER
+    assert bookmarks[-1]["externalId"] == 900001
     assert bookmarks[-1]["success"] is True
     assert http.call_args.kwargs["json"] == {
         "Item": ITEM, "PlannedQuantity": 12, "Warehouse": WAREHOUSE,
@@ -185,7 +189,7 @@ def test_correlation_does_not_change_existing_sdk_replay_identity(target_environ
     path, http = target_environment
     sink = make_sink(path)
     sink.process_record(order(), {})
-    sink.process_record(order(buyOrderId=800001), {})
+    sink.process_record(order(production_order_id=800001), {})
     http.assert_called_once()
     assert sink.latest_state["summary"]["ShopOrders"]["existing"] == 1
     assert sink.latest_state["bookmarks"]["ShopOrders"][-1]["id"] == SHOP_ORDER

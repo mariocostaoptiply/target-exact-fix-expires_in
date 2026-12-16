@@ -514,15 +514,15 @@ class ShopOrdersSink(ExactSink):
                 entry_date = parse(entry_date).in_timezone("UTC")
             payload["EntryDate"] = entry_date.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
-        if "buyOrderId" in record:
-            ids = (record["buyOrderId"], record.get("id"))
+        if "production_order_id" in record:
+            ids = (record["production_order_id"], record.get("id"))
             if any(
                 isinstance(value, bool) or not isinstance(value, (str, int))
                 or not str(value).strip() for value in ids
             ):
-                raise ValueError("ShopOrders buyOrderId and id must be non-empty strings or integers")
+                raise ValueError("ShopOrders production_order_id and id must be non-empty strings or integers")
             context["_shop_order_custom_data"] = {
-                "buyOrderId": str(ids[0]), "buyOrderLineId": str(ids[1]),
+                "production_order_id": str(ids[0]),
             }
 
         return payload

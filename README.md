@@ -125,14 +125,14 @@ Offline regression command:
 ### ShopOrder correlation metadata
 
 The `ShopOrders` stream still creates one Exact ShopOrder per input record.
-Callers can optionally supply `buyOrderId` alongside the existing line `id`
+Callers can optionally supply `production_order_id` alongside the existing line `id`
 to preserve the parent/line relationship in the target state:
 
 ```json
 {
   "id": 900001,
   "externalId": 900001,
-  "buyOrderId": 800001,
+  "production_order_id": 800001,
   "product_remoteId": "11111111-1111-4111-8111-111111111111",
   "plannedQuantity": 12,
   "warehouse_remoteId": "22222222-2222-4222-8222-222222222222",
@@ -148,17 +148,20 @@ After a successful Exact response, that record's bookmark contains:
   "id": "33333333-3333-4333-8333-333333333333",
   "externalId": 900001,
   "customData": {
-    "buyOrderId": "800001",
-    "buyOrderLineId": "900001"
+    "production_order_id": "800001"
   }
 }
 ```
 
 The SDK also adds its existing `hash` field. `id` is the Exact ShopOrder GUID;
-`externalId` remains the supplied line ID. Both IDs in `customData` are strings.
-If `buyOrderId` is supplied, it and the line `id` must be non-empty strings or
-integers (not booleans); invalid metadata fails before posting.
-Omitting `buyOrderId` keeps the legacy payload and bookmark behaviour.
+`externalId` remains the supplied line ID; it is not duplicated in `customData`.
+The parent `production_order_id` is stored as a string. When supplied, it and the
+line `id` must be non-empty strings or integers (not booleans); invalid metadata
+fails before posting. Omitting `production_order_id` keeps legacy behaviour.
+
+The export ETL already derives `production_order_id` from the BO line's
+`buyOrderId`; retain it when generating Singer records rather than dropping it.
+Realtime callers must supply that same parent field.
 
 There is no realtime-specific flag and no additional Exact GET. Metadata is
 kept record-local, excluded from the Exact request, and only returned on success.
