@@ -488,6 +488,10 @@ class ShopOrdersSink(ExactSink):
     name = "ShopOrders"
     endpoint = "/manufacturing/ShopOrders"
 
+    def process_record(self, record: dict, context: dict) -> None:
+        # Keep metadata out of replay hashes and isolate the SDK's reused context.
+        super().process_record(record, {**context, "_shop_order_custom_data": None})
+
     def preprocess_record(self, record: dict, context: dict) -> dict:
         if record.get("division") and not self.current_division:
             self.endpoint = f"{record.get('division')}/{self.endpoint}"
@@ -496,13 +500,27 @@ class ShopOrdersSink(ExactSink):
             "Item" : record.get("product_remoteId"),
             "PlannedQuantity" : record.get("plannedQuantity"),
             "Warehouse" : record.get("warehouse_remoteId", None),
-            "PlannedDate" : record.get("delivery_date"),
+            "PlannedDate" : self.convert_datetime(record.get("delivery_date")),
             "YourRef": record.get("id"),
 
         }
 
         if record.get("transaction_date"):
-            payload["EntryDate"] = record["transaction_date"].strftime("%Y-%m-%dT%H:%M:%S.%fZ") 
+            entry_date = record["transaction_date"]
+            if isinstance(entry_date, str):
+                entry_date = parse(entry_date).in_timezone("UTC")
+            payload["EntryDate"] = entry_date.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+        if "buyOrderId" in record:
+            ids = (record["buyOrderId"], record.get("id"))
+            if any(
+                isinstance(value, bool) or not isinstance(value, (str, int))
+                or not str(value).strip() for value in ids
+            ):
+                raise ValueError("ShopOrders buyOrderId and id must be non-empty strings or integers")
+            context["_shop_order_custom_data"] = {
+                "buyOrderId": str(ids[0]), "buyOrderLineId": str(ids[1]),
+            }
 
         return payload
 
@@ -511,12 +529,15 @@ class ShopOrdersSink(ExactSink):
         state_updates = dict()
         if not record:
             raise Exception("No record to upsert")
+        custom_data = context.get("_shop_order_custom_data")
         try:
             response = self.request_api(
                 "POST", endpoint=self.endpoint, request_data=record
             )
             res_json = xmltodict.parse(response.text)
             id = res_json["entry"]["content"]["m:properties"]["d:ID"]["#text"]
+            if custom_data:
+                state_updates["customData"] = custom_data
             self.logger.info(f"{self.name} created with id: {id}")
             return id, True, state_updates
         except Exception as e:

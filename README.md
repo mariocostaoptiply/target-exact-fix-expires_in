@@ -116,3 +116,63 @@ To retain existing per-line date overrides, enable this flag.
 
 Offline regression command:
 `poetry run pytest -q target_exact/tests/test_line_delivery_date.py`.
+
+### ShopOrder correlation metadata
+
+The `ShopOrders` stream still creates one Exact ShopOrder per input record.
+Callers can optionally supply `buyOrderId` alongside the existing line `id`
+to preserve the parent/line relationship in the target state:
+
+```json
+{
+  "id": 900001,
+  "externalId": 900001,
+  "buyOrderId": 800001,
+  "product_remoteId": "11111111-1111-4111-8111-111111111111",
+  "plannedQuantity": 12,
+  "warehouse_remoteId": "22222222-2222-4222-8222-222222222222",
+  "delivery_date": "2026-12-21T00:00:00Z"
+}
+```
+
+After a successful Exact response, that record's bookmark contains:
+
+```json
+{
+  "success": true,
+  "id": "33333333-3333-4333-8333-333333333333",
+  "externalId": 900001,
+  "customData": {
+    "buyOrderId": "800001",
+    "buyOrderLineId": "900001"
+  }
+}
+```
+
+The SDK also adds its existing `hash` field. `id` is the Exact ShopOrder GUID;
+`externalId` remains the supplied line ID. Both IDs in `customData` are strings.
+If `buyOrderId` is supplied, it and the line `id` must be non-empty strings or
+integers (not booleans); invalid metadata fails before posting.
+Omitting `buyOrderId` keeps the legacy payload and bookmark behaviour.
+
+There is no realtime-specific flag and no additional Exact GET. Metadata is
+kept record-local, excluded from the Exact request, and only returned on success.
+The existing SDK 1.0.47 already supports explicit `customData` state updates;
+no dependency or Python-version change is required.
+
+ShopOrder dates accept strings and SDK-parsed datetimes. String entry dates
+are parsed into UTC; existing datetime entry-date formatting is retained.
+Parsed planned dates are serialized with the existing target date helper
+before the Exact request, rather than passing a datetime into JSON.
+
+Correlation metadata does not change the SDK's replay hash. Already-successful
+records remain duplicates, without another POST; old bookmarks are not backfilled.
+
+This proves target state emission, not Hotglue RT snapshot persistence.
+Before cutover, a dev RT write must confirm `CustomData` survives in the
+`ShopOrders_<flow>.snapshot.csv` snapshot. The import ETL still needs to read it
+to reconstruct the line-to-parent mapping; this target change does not implement
+that parser or replace the existing export snapshot by itself.
+
+Offline regression command:
+`poetry run pytest -q target_exact/tests/test_shop_order_custom_data.py`.
